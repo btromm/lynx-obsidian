@@ -116,9 +116,13 @@ function formatSize(bytes) {
   return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 }
 
-/** Write options that keep a file's dates, so tag edits don't count as modifications. */
+/**
+ * Write options that keep a note's place in date order. Modified moves 2 seconds on (never past
+ * now) so sync tools that go by modified time still see the edit and treat it as the newer copy.
+ */
 function keepDates(file) {
-  return { mtime: file.stat.mtime, ctime: file.stat.ctime };
+  const { mtime, ctime } = file.stat;
+  return { mtime: Math.max(mtime, Math.min(mtime + 2000, Date.now())), ctime };
 }
 
 /** "1 note", "3 notes". */
@@ -2575,9 +2579,11 @@ module.exports = class LynxPlugin extends Plugin {
         return true;
       },
     });
-    this.app.workspace.onLayoutReady(() => {
-      if (!this.app.workspace.getLeavesOfType(VIEW_TYPE).length) this.activate(false);
-    });
+  }
+
+  /** Runs only when the user turns Lynx on, so a closed sidebar stays closed on later launches. */
+  onUserEnable() {
+    this.app.workspace.onLayoutReady(() => this.activate(false));
   }
 
   async activate(reveal) {
