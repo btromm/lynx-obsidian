@@ -32,6 +32,7 @@ Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 
 ### Notes list
 
 - Rows of uniform height with title, preview text, tags and an image thumbnail.
+- Optionally list every file, including ones Obsidian can't open, which open in their own app.
 - Three densities: Comfortable, Cozy and Compact.
 - Sort by modified date, created date or title. Group by date, folder or status, everywhere or per folder or tag (right-click it).
 - Show a status property as a coloured dot before each note's tags: green for done, yellow for doing, orange for paused, red for dropped. Click a dot to change the note's status.
