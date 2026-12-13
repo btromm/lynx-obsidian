@@ -1155,8 +1155,12 @@ class TagPicker extends SuggestModal {
     const lower = query.toLowerCase();
     const hits = this.tags.filter((t) => t.toLowerCase().includes(lower));
     const exact = hits.some((t) => t.toLowerCase() === lower) || this.exclude.has(lower);
-    // Offer the typed name as a new tag when it's valid and not already a tag.
-    if (query && !exact && !tagNameError(query)) hits.unshift({ create: query });
+    // Offer the typed name as a new tag, last, when it's valid and not already a tag.
+    // Trim to leave room for it, since the modal shows only `limit` suggestions.
+    if (query && !exact && !tagNameError(query)) {
+      hits.splice(this.limit - 1);
+      hits.push({ create: query });
+    }
     return hits;
   }
 
