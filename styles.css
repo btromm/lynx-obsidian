@@ -8,6 +8,14 @@
   height: 100%;
 }
 
+/* Text levels faded from the theme's text color rather than its muted and
+   faint greys, which many themes (Cupertino dark: #555) set very dim. */
+.lynx-view,
+.lynx-strip {
+  --lynx-text-muted: color-mix(in srgb, var(--text-normal) 70%, transparent);
+  --lynx-text-faded: color-mix(in srgb, var(--text-normal) 50%, transparent);
+}
+
 /* ---------- Left pane: folders + tags ---------- */
 
 .lynx-nav {
@@ -42,7 +50,7 @@
   padding-right: 8px;
   border-radius: var(--radius-s);
   cursor: pointer;
-  color: var(--nav-item-color);
+  color: var(--text-normal);
   font-size: var(--nav-item-size);
   user-select: none;
 }
@@ -76,7 +84,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-faint);
+  color: var(--lynx-text-muted);
 }
 
 .lynx-nav-icon svg {
@@ -139,7 +147,7 @@
 .lynx-list-title {
   font-weight: 600;
   font-size: var(--font-ui-small);
-  color: var(--text-muted);
+  color: var(--lynx-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -161,7 +169,7 @@
 .lynx-empty {
   padding: 24px;
   text-align: center;
-  color: var(--text-faint);
+  color: var(--lynx-text-faded);
   font-size: var(--font-ui-small);
 }
 
@@ -241,7 +249,7 @@
   font-size: var(--font-ui-smaller);
   font-weight: 600;
   line-height: 16px;
-  color: var(--text-faint);
+  color: var(--lynx-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -289,7 +297,7 @@
   line-height: var(--lynx-preview-lh);
   height: calc(var(--lynx-preview-lh) * var(--lynx-preview-lines));
   -webkit-line-clamp: var(--lynx-preview-lines);
-  color: var(--text-muted);
+  color: var(--lynx-text-muted);
 }
 
 /* margin-top: auto pins the tag line to the bottom of the row, whatever the
@@ -300,7 +308,7 @@
   height: var(--lynx-tags-h);
   line-height: var(--lynx-tags-h);
   font-size: var(--lynx-tags-size);
-  color: var(--text-faint);
+  color: var(--lynx-text-faded);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -652,7 +660,7 @@
   min-height: 24px;
   margin-bottom: 12px;
   font-size: var(--font-ui-small);
-  color: var(--text-faint);
+  color: var(--lynx-text-faded);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -701,7 +709,7 @@
 /* The add button: extra muted, and 13px from the last tag like tags are
    from each other (its -4px margin cancels its 4px padding). */
 .lynx-strip-add {
-  color: color-mix(in srgb, var(--text-faint) 50%, transparent);
+  color: color-mix(in srgb, var(--text-normal) 25%, transparent);
 }
 
 .lynx-strip-links {
