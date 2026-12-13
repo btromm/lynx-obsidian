@@ -24,7 +24,7 @@ Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 
 
 - Folders sit above tags, and nested tags form a tree.
 - Pin files as shortcuts at the top of the sidebar: right-click a file, then drag shortcuts to reorder them.
-- Give any tag its own icon.
+- Give any tag or folder its own icon (right-click → Icon…).
 - Rename or delete a tag across every note that uses it.
 - Create a new note directly in a folder or with a tag.
 - Hide a folder or tag from its right-click menu. Show it again under **Advanced** in the Lynx settings.

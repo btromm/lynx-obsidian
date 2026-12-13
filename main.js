@@ -71,6 +71,7 @@ const DEFAULT_SETTINGS = {
   shortcuts: [],         // file paths pinned at the top of the left pane, in order
   shortcutsCollapsed: false,
   tagIcons: {},          // lowercased tag path (no '#') -> icon id
+  folderIcons: {},       // folder path -> icon id
   expandedFolders: [],
   expandedTags: [],
   vaultCollapsed: false, // the vault-name parent at the top of the folder tree
@@ -186,9 +187,9 @@ function isHiddenPath(hidden, path) {
   return hidden.some((h) => path === h || path.startsWith(`${h}/`));
 }
 
-/** Parent folders read as open or stacked; the icon replaces a chevron. */
-function folderIcon(hasChildren, expanded) {
-  return !hasChildren ? FOLDER_ICON : expanded ? 'folder-open' : 'folders';
+/** Parent folders read as open or stacked; the icon replaces a chevron. A custom icon always wins. */
+function folderIcon(custom, hasChildren, expanded) {
+  return custom || (!hasChildren ? FOLDER_ICON : expanded ? 'folder-open' : 'folders');
 }
 
 /** Parent tags show a stack when collapsed; a custom icon always wins. */
@@ -768,7 +769,7 @@ class ThumbnailCache {
       // Scale so the short side fills the square thumbnail (shown with object-fit: cover).
       const scale = px / Math.min(bitmap.width, bitmap.height);
       if (scale >= 1) return null;
-      const canvas = document.createElement('canvas');
+      const canvas = activeDocument.createElement('canvas');
       canvas.width = Math.max(1, Math.round(bitmap.width * scale));
       canvas.height = Math.max(1, Math.round(bitmap.height * scale));
       const ctx = canvas.getContext('2d');
@@ -796,7 +797,7 @@ class ThumbnailCache {
 
 /**
  * Every icon in a scrollable grid, with a search box on top. Icons draw only
- * as they scroll into view, so opening it stays quick. When the tag has a
+ * as they scroll into view, so opening it stays quick. When the tag or folder has a
  * custom icon, a button resets it to the default.
  */
 const HOVER_SOURCE = 'lynx';
@@ -1293,6 +1294,7 @@ class NoteStrips {
     // Hide properties from the moment Lynx loads, not once the layout is
     // ready: notes restored at launch otherwise show the block, then lose it.
     this.syncBody();
+    plugin.registerEvent(workspace.on('window-open', () => this.syncBody()));
     plugin.registerEvent(workspace.on('layout-change', () => this.refreshSoon()));
     // Opening a note redraws its line at once, in the same frame as the note
     // itself; waiting for the debounce showed the old note's line, then swapped.
@@ -1317,9 +1319,10 @@ class NoteStrips {
       .map((l) => l.view).filter((v) => v instanceof MarkdownView);
   }
 
-  syncBody() {
+  /** Each window's body, pop-outs included (every window holds at least one leaf). */
+  syncBody(hide = !this.plugin.settings.editorProps) {
     const s = this.plugin.settings;
-    document.body.toggleClass('lynx-hide-props', !s.editorProps);
+    this.app.workspace.iterateAllLeaves((l) => l.view.containerEl.doc.body.toggleClass('lynx-hide-props', hide));
     // With properties shown, leave out the ones the quiet line already shows, and the
     // whole block when nothing else is left (until a property is added: its new row shows it).
     // A row being edited stays, so adding one of these properties can still set its value.
@@ -1361,7 +1364,7 @@ class NoteStrips {
   }
 
   detachAll() {
-    document.body.removeClass('lynx-hide-props');
+    this.syncBody(false);
     this.propsStyle?.remove();
     for (const view of this.markdownViews()) this.detach(view);
   }
@@ -1585,7 +1588,7 @@ class LynxView extends ItemView {
   }
 
   async onClose() {
-    if (this.raf) cancelAnimationFrame(this.raf);
+    if (this.raf) this.contentEl.win.cancelAnimationFrame(this.raf);
   }
 
   registerVaultEvents() {
@@ -1617,7 +1620,7 @@ class LynxView extends ItemView {
     this.registerEvent(workspace.on('file-open', (f) => this.setActive(f ? f.path : null, true)));
   }
 
-  /** Keep the selection, expanded folders and shortcuts pointing at renamed files and folders. */
+  /** Keep the selection, expanded folders, shortcuts and folder icons pointing at renamed files and folders. */
   onRename(file, oldPath) {
     const moved = (p) => (p === oldPath || p.startsWith(`${oldPath}/`) ? file.path + p.slice(oldPath.length) : p);
     const sel = this.s.selection;
@@ -1630,14 +1633,36 @@ class LynxView extends ItemView {
     this.s.hiddenFolders = this.s.hiddenFolders.map(moved);
     this.remapGroupByFor('folder:', moved);
     if (this.s.hiddenFolders.length) this.plugin.settingTab.update();
+    if (file instanceof TFolder && this.remapFolderIcons((p) => moved(p))) this.plugin.saveSoon();
   }
 
-  /** Drop shortcuts to a deleted file, or to files in a deleted folder. */
+  /**
+   * Drop shortcuts to a deleted file, or to files in a deleted folder; forget icons of
+   * deleted folders, so a new folder of the same name starts plain.
+   */
   onDelete(file) {
     const gone = (p) => isHiddenPath([file.path], p); // the file, or anything under the folder
-    if (!this.s.shortcuts.some(gone)) return;
-    this.s.shortcuts = this.s.shortcuts.filter((p) => !gone(p));
-    this.plugin.saveSoon();
+    let changed = false;
+    if (this.s.shortcuts.some(gone)) {
+      this.s.shortcuts = this.s.shortcuts.filter((p) => !gone(p));
+      changed = true;
+    }
+    if (file instanceof TFolder && this.remapFolderIcons((p) => (gone(p) ? null : p))) changed = true;
+    if (changed) this.plugin.saveSoon();
+  }
+
+  /** Rekey folderIcons with `map` (null drops an entry). Returns whether anything changed. */
+  remapFolderIcons(map) {
+    const icons = this.s.folderIcons;
+    let changed = false;
+    for (const [p, icon] of Object.entries(icons)) {
+      const next = map(p);
+      if (next === p) continue;
+      delete icons[p];
+      if (next) icons[next] = icon;
+      changed = true;
+    }
+    return changed;
   }
 
   // ---------------- data ----------------
@@ -1759,7 +1784,7 @@ class LynxView extends ItemView {
       const subs = this.sortedFolders(folder);
       const expanded = s.expandedFolders.includes(folder.path);
       const item = this.navItem(el, {
-        depth, label: folder.name, icon: folderIcon(subs.length > 0, expanded),
+        depth, label: folder.name, icon: folderIcon(s.folderIcons[folder.path], subs.length > 0, expanded),
         hasChildren: subs.length > 0, expanded,
         selected: sel?.type === 'folder' && sel.path === folder.path,
         onToggle: () => this.toggleExpanded('expandedFolders', folder.path),
@@ -1803,7 +1828,7 @@ class LynxView extends ItemView {
         const subs = this.sortedFolders(root);
         const expanded = !s.vaultCollapsed;
         const item = this.navItem(el, {
-          depth: 0, label: this.app.vault.getName(), icon: folderIcon(subs.length > 0, expanded),
+          depth: 0, label: this.app.vault.getName(), icon: folderIcon(null, subs.length > 0, expanded),
           hasChildren: subs.length > 0, expanded,
           selected: sel?.type === 'all',
           onToggle: () => { s.vaultCollapsed = !s.vaultCollapsed; this.plugin.saveSoon(); this.renderNav(); },
@@ -1952,7 +1977,12 @@ class LynxView extends ItemView {
       addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(folder));
       this.addGroupByMenu(menu, { type: 'folder', path: folder.path });
       addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameFolder(folder));
-      addMenuItem(menu, 'Hide folder…', 'eye-off', () => this.confirmHideFolder(folder));
+      addMenuItem(menu, 'Icon…', 'image', () => new IconPicker(this.app, this.s.folderIcons[folder.path], (id) => {
+        if (id) this.s.folderIcons[folder.path] = id;
+        else delete this.s.folderIcons[folder.path];
+        this.plugin.applySettings();
+      }).open());
+      addMenuItem(menu, 'Hide…', 'eye-off', () => this.confirmHideFolder(folder));
     });
   }
 
@@ -2353,7 +2383,7 @@ class LynxView extends ItemView {
 
   queueRender() {
     if (this.raf) return;
-    this.raf = requestAnimationFrame(() => { this.raf = 0; this.renderRows(); });
+    this.raf = this.contentEl.win.requestAnimationFrame(() => { this.raf = 0; this.renderRows(); });
   }
 
   /** Index of the last entry starting at or above y. */
@@ -2465,7 +2495,7 @@ class LynxView extends ItemView {
 
   /** A small "3 files" badge under the pointer instead of a snapshot of one row. */
   setDragBadge(e, text) {
-    const badge = document.body.createDiv({ cls: 'lynx-drag-badge', text });
+    const badge = this.contentEl.doc.body.createDiv({ cls: 'lynx-drag-badge', text });
     e.dataTransfer.setDragImage(badge, -12, -12);
     window.setTimeout(() => badge.remove(), 0);
   }
@@ -2683,7 +2713,7 @@ class LynxView extends ItemView {
     // Trackpad swipes only apply when stacked; elsewhere keep wheel scrolling passive.
     if (single && this.onWheel) root.addEventListener('wheel', this.onWheel, { passive: false });
     else if (this.onWheel) root.removeEventListener('wheel', this.onWheel);
-    requestAnimationFrame(() => requestAnimationFrame(() => root.removeClass('is-swiping')));
+    root.win.requestAnimationFrame(() => root.win.requestAnimationFrame(() => root.removeClass('is-swiping')));
     this.queueRender();
   }
 
@@ -2841,8 +2871,6 @@ class LynxSettingTab extends PluginSettingTab {
   getSettingDefinitions() {
     const toggle = (name, key) => ({ name, control: { type: 'toggle', key } });
     const dropdown = (name, key, options) => ({ name, control: { type: 'dropdown', key, options } });
-    const range = (from, to) => Object.fromEntries(
-      Array.from({ length: to - from + 1 }, (_, i) => [String(from + i), String(from + i)]));
     return [
       {
         type: 'group',
@@ -2886,8 +2914,8 @@ class LynxSettingTab extends PluginSettingTab {
         items: [
           {
             name: 'Hidden folders',
-            desc: 'Also hidden from tags and search. Comma-separated.',
-            control: { type: 'text', key: 'hiddenFolders', placeholder: 'Example: attachments' },
+            desc: 'Also hidden from tags and search. One folder per line.',
+            control: { type: 'textarea', key: 'hiddenFolders', placeholder: 'Example: attachments' },
           },
           {
             name: 'Hidden tags',
@@ -2902,7 +2930,8 @@ class LynxSettingTab extends PluginSettingTab {
 
   getControlValue(key) {
     const v = this.plugin.settings[key];
-    if (key === 'hiddenFolders' || key === 'hiddenTags') return v.join(', ');
+    if (key === 'hiddenFolders') return v.join('\n');
+    if (key === 'hiddenTags') return v.join(', ');
     return typeof v === 'number' ? String(v) : v; // dropdowns hold strings
   }
 
@@ -2915,7 +2944,7 @@ class LynxSettingTab extends PluginSettingTab {
     }
     if (key === 'hiddenFolders') {
       // Typing fires this on every keystroke: parse now, rescan once typing pauses.
-      const paths = value.split(',').map((p) => normalizePath(p.trim()).replace(/^\/+|\/+$/g, '')).filter(Boolean);
+      const paths = value.split('\n').map((p) => normalizePath(p.trim()).replace(/^\/+|\/+$/g, '')).filter(Boolean);
       this.plugin.settings.hiddenFolders = [...new Set(paths)];
       this.applyHidden();
       return;
