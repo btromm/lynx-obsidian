@@ -23,7 +23,7 @@ Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 
 ### Folders and tags
 
 - Folders sit above tags, and nested tags form a tree.
-- Give any tag or folder its own icon (right-click → Icon…).
+- Give any tag or folder its own icon.
 - Rename or delete a tag across every note that uses it.
 - Create a new note directly in a folder or with a tag.
 
@@ -32,6 +32,7 @@ Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 
 - Rows of uniform height with title, preview text, tags and an image thumbnail.
 - Three densities: Comfortable, Cozy and Compact.
 - Sort by modified date, created date or title. Group by date or folder.
+- Pin notes to the top of a list.
 
 ### Drag and drop
 
@@ -52,7 +53,11 @@ If the [Omnisearch](https://github.com/scambier/obsidian-omnisearch) plugin is e
 Each note gets one quiet line showing its tags and a count of its links and backlinks. Add a tag from the **+** button, or open the link count to jump to a connected note.
 
 > [!NOTE]
-> Lynx **hides the properties block by default**. Your properties are not changed. To see them, turn on **Properties** under **Editor** in the Lynx settings.
+> Lynx **hides the properties block by default**. Your properties are not changed. To see them, turn on **All properties** under **Editor** in Lynx's settings.
+
+### Fewer distractions
+
+Lynx hides Obsidian's vault switcher, status bar and tab bar by default. Turn any of them back on under **Interface** in Lynx's settings.
 
 ### Light and dark
 
@@ -77,6 +82,7 @@ No hotkeys are set by default. You can add your own under **Settings → Hotkeys
 - **Navigation:** show or hide Search, Folders and Tags.
 - **Notes list:** density, sort order and grouping.
 - **Editor:** show or hide tags, links and properties.
+- **Interface:** show or hide the vault switcher, status bar and tab bar.
 
 ## What Lynx changes in your notes
 
