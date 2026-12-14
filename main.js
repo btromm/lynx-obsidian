@@ -61,9 +61,9 @@ const DEFAULT_SETTINGS = {
   editorLinks: true,     // links count above the note title
   editorProps: false,    // show the properties block (hidden by default)
   // Interface: parts of Obsidian's own window (classes in INTERFACE_CLASSES)
-  showVaultSwitcher: false,
-  showStatusBar: false,
-  showTabBar: false,
+  vaultSwitcherVisible: true,
+  statusBarVisible: true,
+  tabBarVisible: true,
   // State
   navWidth: 180,
   tagIcons: {},          // lowercased tag path (no '#') -> icon id
@@ -78,9 +78,9 @@ const DEFAULT_SETTINGS = {
 
 // Interface setting -> class that hides that part while it's off (rules in styles.css)
 const INTERFACE_CLASSES = {
-  showVaultSwitcher: 'lynx-hide-vault-switcher',
-  showStatusBar: 'lynx-hide-status-bar',
-  showTabBar: 'lynx-hide-tab-bar',
+  vaultSwitcherVisible: 'lynx-hide-vault-switcher',
+  statusBarVisible: 'lynx-hide-status-bar',
+  tabBarVisible: 'lynx-hide-tab-bar',
 };
 
 const SORT_OPTIONS = {
@@ -2572,9 +2572,9 @@ class LynxSettingTab extends PluginSettingTab {
         type: 'group',
         heading: 'Interface',
         items: [
-          toggle('Vault switcher', 'showVaultSwitcher'),
-          toggle('Status bar', 'showStatusBar'),
-          toggle('Tab bar', 'showTabBar'),
+          toggle('Vault switcher', 'vaultSwitcherVisible'),
+          toggle('Status bar', 'statusBarVisible'),
+          toggle('Tab bar', 'tabBarVisible'),
         ],
       },
       // Appears once a folder has been hidden (right-click a folder). Emptying the field

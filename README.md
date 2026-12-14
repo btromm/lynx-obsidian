@@ -57,7 +57,7 @@ Each note gets one quiet line showing its tags and a count of its links and back
 
 ### Fewer distractions
 
-Lynx hides Obsidian's vault switcher, status bar and tab bar by default. Turn any of them back on under **Interface** in Lynx's settings.
+For a calmer window, Lynx can hide Obsidian's vault switcher, status bar and tab bar. Turn off any of them under **Interface** in Lynx's settings.
 
 ### Light and dark
 
