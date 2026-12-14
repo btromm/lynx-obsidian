@@ -93,7 +93,7 @@ Lynx only edits notes when you ask it to:
 - **Renaming a tag** updates it in properties and in the text, including nested tags. Renaming to an existing tag merges the two.
 - **Deleting a tag** removes it from properties. Where it is written in the text, the word stays and only the `#` is removed.
 
-Tag edits keep each note's created and modified dates. Deleted files go to the trash, following your Obsidian settings.
+Tag edits keep each note's created date and its place in modified order (the modified time moves on by two seconds so sync tools notice the change). Deleted files go to the trash, following your Obsidian settings.
 
 Renaming or deleting a tag can touch many notes at once, so keep a backup of your vault.
 
