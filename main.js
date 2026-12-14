@@ -2680,7 +2680,7 @@ module.exports = class LynxPlugin extends Plugin {
 
   /** Set the Interface classes on one body, or on every window's. */
   syncInterface(on = true, body) {
-    const bodies = new Set(body ? [body] : [document.body]);
+    const bodies = new Set(body ? [body] : [this.app.workspace.containerEl.doc.body]);
     if (!body) this.app.workspace.iterateAllLeaves((l) => bodies.add(l.view.containerEl.doc.body));
     for (const b of bodies) {
       for (const [key, cls] of Object.entries(INTERFACE_CLASSES)) b.toggleClass(cls, on && !this.settings[key]);
