@@ -291,6 +291,21 @@
   color: var(--text-normal);
 }
 
+/* Compact density's pin mark, centred on the title like the tag icons */
+.lynx-row-title-pin {
+  margin-right: 4px;
+  color: var(--text-accent);
+}
+
+.lynx-row-title-pin svg.svg-icon {
+  display: inline-block;
+  width: var(--lynx-tag-icon);
+  height: var(--lynx-tag-icon);
+  vertical-align: middle;
+  position: relative;
+  top: -1px;
+}
+
 .lynx-row-preview {
   font-size: var(--lynx-preview-size);
   line-height: var(--lynx-preview-lh);
@@ -353,6 +368,14 @@
   display: inline;
   margin-right: 3px;
   opacity: 0.75; /* a shade lighter than the tag text */
+}
+
+.lynx-row-tag.is-pin {
+  color: var(--text-accent);
+}
+
+.lynx-row-tag.is-pin .lynx-row-tag-icon {
+  opacity: 1;
 }
 
 .lynx-row-tags .lynx-row-tag-icon svg.svg-icon {
@@ -824,4 +847,36 @@ body:not(.is-phone) .lynx-settings .setting-item .setting-item-info {
 body:not(.is-mobile) .mod-sidedock.mod-left-split .lynx-nav,
 body:not(.is-mobile) .mod-sidedock.mod-left-split .lynx-list-scroll {
   padding-bottom: 64px;
+}
+
+/* ---------- Interface: hidden parts of Obsidian's window ---------- */
+
+/* Desktop: the whole bar, Help and Settings included (as the Hider plugin does).
+   The long selector outweighs Obsidian's own display rule. */
+.lynx-hide-vault-switcher .workspace-sidedock-vault-profile,
+body.lynx-hide-vault-switcher:not(.is-mobile) .workspace-split.mod-primary-split .workspace-sidedock-vault-profile {
+  display: none;
+}
+
+/* Mobile: the vault name and counts atop the left drawer */
+.lynx-hide-vault-switcher .workspace-drawer.mod-primary .workspace-drawer-header-left {
+  display: none;
+}
+
+.lynx-hide-vault-switcher .workspace-drawer.mod-primary .workspace-drawer-header {
+  justify-content: flex-end;
+}
+
+.lynx-hide-status-bar .status-bar {
+  display: none;
+}
+
+/* Main area only; sidebar tabs stay. The padding keeps the note's header
+   clear of the window buttons when the left sidebar is closed. */
+.lynx-hide-tab-bar .mod-root .workspace-tabs .workspace-tab-header-container {
+  display: none;
+}
+
+.lynx-hide-tab-bar .mod-root .workspace-tabs.mod-top-left-space .view-header {
+  padding-left: calc(var(--frame-left-space) + var(--size-4-3));
 }

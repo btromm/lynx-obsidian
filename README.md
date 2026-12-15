@@ -24,10 +24,10 @@ Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 
 
 - Folders sit above tags, and nested tags form a tree.
 - Pin files as shortcuts at the top of the sidebar: right-click a file, then drag shortcuts to reorder them.
-- Give any tag or folder its own icon (right-click → Icon…).
+- Give any tag or folder its own icon.
 - Rename or delete a tag across every note that uses it.
 - Create a new note directly in a folder or with a tag.
-- Hide a folder or tag from its right-click menu. Show it again under **Advanced** in the Lynx settings.
+- Hide a folder or tag from its right-click menu. Show it again under **Advanced** in Lynx's settings.
 
 ### Notes list
 
@@ -36,6 +36,7 @@ Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 
 - Three densities: Comfortable, Cozy and Compact.
 - Sort by modified date, created date or title. Group by date, folder or status, everywhere or per folder or tag (right-click it).
 - Show a status property as a coloured dot before each note's tags: green for done, yellow for doing, orange for paused, red for dropped. Click a dot to change the note's status.
+- Pin notes to the top of a list.
 
 ### Drag and drop
 
@@ -57,7 +58,11 @@ If the [Omnisearch](https://github.com/scambier/obsidian-omnisearch) plugin is e
 Each note gets one quiet line showing its tags and a count of its links and backlinks. Add a tag from the **+** button, or open the link count to jump to a connected note.
 
 > [!NOTE]
-> Lynx **hides the properties block by default**. Your properties are not changed. To see them, turn on **Properties** under **Editor** in the Lynx settings. The block then leaves out the tags and status, which the quiet line already shows.
+> Lynx **hides the properties block by default**. Your properties are not changed. To see them, turn on **All properties** under **Editor** in Lynx's settings. The block then leaves out the tags and status, which the quiet line already shows.
+
+### Fewer distractions
+
+For a calmer window, Lynx can hide Obsidian's vault switcher, status bar and tab bar. Turn off any of them under **Interface** in Lynx's settings.
 
 ### Light and dark
 
@@ -83,6 +88,7 @@ No hotkeys are set by default. You can add your own under **Settings → Hotkeys
 - **Navigation:** show or hide Search, Folders and Tags.
 - **Notes list:** density, sort order, grouping and status property.
 - **Editor:** show or hide tags, links and properties.
+- **Interface:** show or hide the vault switcher, status bar and tab bar.
 - **Advanced:** hidden folders and tags. Hidden tags take `*` as a wildcard, as in `project/*`.
 
 ## What Lynx changes in your notes
@@ -95,7 +101,7 @@ Lynx only edits notes when you ask it to:
 - **Deleting a tag** removes it from properties. Where it is written in the text, the word stays and only the `#` is removed.
 - **Changing a status** from its dot writes it to the note's status property.
 
-Tag edits keep each note's created and modified dates. Deleted files go to the trash, following your Obsidian settings.
+Tag edits keep each note's created date and its place in modified order (the modified time moves on by two seconds so sync tools notice the change). Deleted files go to the trash, following your Obsidian settings.
 
 Renaming or deleting a tag can touch many notes at once, so keep a backup of your vault.
 

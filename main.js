@@ -66,6 +66,10 @@ const DEFAULT_SETTINGS = {
   editorTags: true,      // tags above the note title
   editorLinks: true,     // links count above the note title
   editorProps: false,    // show the properties block (hidden by default)
+  // Interface: parts of Obsidian's own window (classes in INTERFACE_CLASSES)
+  vaultSwitcherVisible: true,
+  statusBarVisible: true,
+  tabBarVisible: true,
   // State
   navWidth: 180,
   shortcuts: [],         // file paths pinned at the top of the left pane, in order
@@ -77,7 +81,15 @@ const DEFAULT_SETTINGS = {
   vaultCollapsed: false, // the vault-name parent at the top of the folder tree
   hiddenFolders: [],     // folder paths Lynx ignores, subfolders included
   hiddenTags: [],        // lowercased tag paths left out of the sidebar, nested tags included
+  pinned: [],            // file paths kept at the top of any list they're in
   selection: null,       // {type:'all'} | {type:'folder', path} | {type:'tag', key} | {type:'untagged'}
+};
+
+// Interface setting -> class that hides that part while it's off (rules in styles.css)
+const INTERFACE_CLASSES = {
+  vaultSwitcherVisible: 'lynx-hide-vault-switcher',
+  statusBarVisible: 'lynx-hide-status-bar',
+  tabBarVisible: 'lynx-hide-tab-bar',
 };
 
 const SORT_OPTIONS = {
@@ -125,9 +137,13 @@ function formatSize(bytes) {
   return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 }
 
-/** Write options that keep a file's dates, so tag edits don't count as modifications. */
+/**
+ * Write options that keep a note's place in date order. Modified moves 2 seconds on (never past
+ * now) so sync tools that go by modified time still see the edit and treat it as the newer copy.
+ */
 function keepDates(file) {
-  return { mtime: file.stat.mtime, ctime: file.stat.ctime };
+  const { mtime, ctime } = file.stat;
+  return { mtime: Math.max(mtime, Math.min(mtime + 2000, Date.now())), ctime };
 }
 
 /** "1 note", "3 notes". */
@@ -625,10 +641,22 @@ function sortFiles(files, sortOrder) {
 }
 
 /**
+ * List entries with pinned files first, above any group headers. Both halves
+ * keep the sort order; only the rest is grouped.
+ */
+function buildEntries(files, groupBy, sortOrder, pinned, statusOf) {
+  const top = files.filter((f) => pinned.has(f.path));
+  return [
+    ...top.map((file) => ({ kind: 'file', key: file.path, file })),
+    ...groupEntries(files.filter((f) => !pinned.has(f.path)), groupBy, sortOrder, statusOf),
+  ];
+}
+
+/**
  * Turn a sorted file list into list entries, optionally with group headers.
  * Files keep their sort order inside each group. statusOf(file) gives a note's status, or null.
  */
-function buildEntries(files, groupBy, sortOrder, statusOf) {
+function groupEntries(files, groupBy, sortOrder, statusOf) {
   const plain = () => files.map((file) => ({ kind: 'file', key: file.path, file }));
   if (groupBy === 'none' || !files.length) return plain();
 
@@ -1632,19 +1660,27 @@ class LynxView extends ItemView {
     this.s.expandedFolders = this.s.expandedFolders.map(moved);
     this.s.hiddenFolders = this.s.hiddenFolders.map(moved);
     this.remapGroupByFor('folder:', moved);
+    if (this.s.pinned.some((p) => moved(p) !== p)) {
+      this.s.pinned = this.s.pinned.map(moved);
+      this.plugin.saveSoon();
+    }
     if (this.s.hiddenFolders.length) this.plugin.settingTab.update();
     if (file instanceof TFolder && this.remapFolderIcons((p) => moved(p))) this.plugin.saveSoon();
   }
 
   /**
-   * Drop shortcuts to a deleted file, or to files in a deleted folder; forget icons of
-   * deleted folders, so a new folder of the same name starts plain.
+   * Drop shortcuts and pins of a deleted file, or of files in a deleted folder; forget icons of
+   * deleted folders, so a new file or folder of the same name starts plain.
    */
   onDelete(file) {
     const gone = (p) => isHiddenPath([file.path], p); // the file, or anything under the folder
     let changed = false;
     if (this.s.shortcuts.some(gone)) {
       this.s.shortcuts = this.s.shortcuts.filter((p) => !gone(p));
+      changed = true;
+    }
+    if (this.s.pinned.some(gone)) {
+      this.s.pinned = this.s.pinned.filter((p) => !gone(p));
       changed = true;
     }
     if (file instanceof TFolder && this.remapFolderIcons((p) => (gone(p) ? null : p))) changed = true;
@@ -1964,12 +2000,26 @@ class LynxView extends ItemView {
     });
     addMenuItem(menu, 'Move to…', 'folder-input',
       () => new FolderPicker(this.app, (p) => this.plugin.isHidden(p), (folder) => this.moveFiles(files, folder)).open());
+    this.addPinItem(menu, files);
     menu.addSeparator();
     menu.addItem((i) => i.setTitle(`Delete ${plural(files.length, 'file')}`).setIcon('trash-2').setWarning(true)
       .onClick(() => this.confirmDelete(files)));
     menu.addSeparator();
     this.app.workspace.trigger('files-menu', menu, files, 'file-explorer-context-menu', null);
     menu.showAtMouseEvent(e);
+  }
+
+  /** "Pin to top" while any of the files is unpinned, otherwise "Unpin". */
+  addPinItem(menu, files) {
+    const paths = files.map((f) => f.path);
+    const pin = paths.some((p) => !this.s.pinned.includes(p));
+    const count = files.length > 1 ? ` ${plural(files.length, 'file')}` : '';
+    const title = pin ? `Pin${count} to top` : `Unpin${count}`;
+    addMenuItem(menu, title, pin ? 'pin' : 'pin-off', () => {
+      const others = this.s.pinned.filter((p) => !paths.includes(p));
+      this.s.pinned = pin ? [...others, ...paths] : others;
+      this.plugin.applySettings();
+    });
   }
 
   folderMenu(e, folder) {
@@ -2356,10 +2406,12 @@ class LynxView extends ItemView {
 
   refreshList(force) {
     this.applyGeometry();
-    this.items = this.computeItems();
-    this.paths = this.items.map((f) => f.path);
     const statusOf = (f) => fileStatus(this.app, f, this.s.statusProperty);
-    this.entries = buildEntries(this.items, this.groupByFor(this.s.selection), this.s.sortOrder, statusOf);
+    this.entries = buildEntries(this.computeItems(), this.groupByFor(this.s.selection), this.s.sortOrder,
+      new Set(this.s.pinned), statusOf);
+    // Keyboard and range selection follow the order on screen (pins and groups move rows).
+    this.items = this.entries.filter((e) => e.kind === 'file').map((e) => e.file);
+    this.paths = this.items.map((f) => f.path);
     this.offsets = [];
     let y = 0;
     for (const e of this.entries) {
@@ -2441,8 +2493,14 @@ class LynxView extends ItemView {
 
     const inner = row.createDiv('lynx-row-inner');
     const text = inner.createDiv('lynx-row-text');
-    text.createDiv({ cls: 'lynx-row-title', text: file.basename });
+    const title = text.createDiv({ cls: 'lynx-row-title', text: file.basename });
     const lay = layoutOf(s);
+    if (!lay.showTags && s.pinned.includes(file.path)) {
+      // No tags row to say "Pinned": mark the title instead.
+      const pin = title.createSpan({ cls: 'lynx-row-title-pin', attr: { 'aria-label': 'Pinned' } });
+      setIcon(pin, 'pin');
+      title.prepend(pin);
+    }
     if (lay.previewLines > 0) this.fillPreview(file, text.createDiv('lynx-row-preview'));
     if (lay.showTags) this.renderRowTags(file, text.createDiv('lynx-row-tags'));
     if (lay.showImages) this.renderThumb(file, inner);
@@ -2478,7 +2536,8 @@ class LynxView extends ItemView {
       if (this.picked.size > 1 && this.picked.has(file.path)) this.filesMenu(e, this.pickedFiles());
       else {
         this.clearPicked();
-        this.showFileMenu(e, file, (menu) => this.addShortcutItem(menu, file), (menu) => menu.addItem((i) => i.setTitle('Delete').setIcon('trash-2')
+        const build = (menu) => { this.addShortcutItem(menu, file); this.addPinItem(menu, [file]); };
+        this.showFileMenu(e, file, build, (menu) => menu.addItem((i) => i.setTitle('Delete').setIcon('trash-2')
           .setWarning(true).onClick(() => this.confirmDelete([file]))));
       }
     });
@@ -2543,6 +2602,12 @@ class LynxView extends ItemView {
   }
 
   renderRowTags(file, el) {
+    if (this.s.pinned.includes(file.path)) {
+      // First in the line, so a long run of tags can't push it out of sight.
+      const span = el.createSpan('lynx-row-tag is-pin');
+      setIcon(span.createSpan('lynx-row-tag-icon'), 'pin');
+      span.createSpan({ text: 'Pinned' });
+    }
     const status = fileStatus(this.app, file, this.s.statusProperty);
     if (status) statusDot(el, this.app, file, this.s.statusProperty, status);
     fileTags(this.app, file).forEach((t) => {
@@ -2883,7 +2948,7 @@ class LynxSettingTab extends PluginSettingTab {
       },
       {
         type: 'group',
-        heading: 'Notes list',
+        heading: 'Notes List',
         items: [
           { name: 'All files', desc: 'Also list files Obsidian can’t open. Clicking one opens it in its own app.',
             control: { type: 'toggle', key: 'showAllFiles' } },
@@ -2904,7 +2969,16 @@ class LynxSettingTab extends PluginSettingTab {
         items: [
           toggle('Tags', 'editorTags'),
           toggle('Links', 'editorLinks'),
-          toggle('Properties', 'editorProps'),
+          toggle('All properties', 'editorProps'),
+        ],
+      },
+      {
+        type: 'group',
+        heading: 'Interface',
+        items: [
+          toggle('Vault switcher', 'vaultSwitcherVisible'),
+          toggle('Status bar', 'statusBarVisible'),
+          toggle('Tab bar', 'tabBarVisible'),
         ],
       },
       {
@@ -2974,6 +3048,7 @@ module.exports = class LynxPlugin extends Plugin {
     this.search.attach(this);
     this.strips = new NoteStrips(this);
     this.strips.attach();
+    this.attachInterface();
 
     this.registerView(VIEW_TYPE, (leaf) => new LynxView(leaf, this));
     // Lets the core Page Preview plugin show note previews when hovering list rows.
@@ -3006,9 +3081,11 @@ module.exports = class LynxPlugin extends Plugin {
         return true;
       },
     });
-    this.app.workspace.onLayoutReady(() => {
-      if (!this.app.workspace.getLeavesOfType(VIEW_TYPE).length) this.activate(false);
-    });
+  }
+
+  /** Runs only when the user turns Lynx on, so a closed sidebar stays closed on later launches. */
+  onUserEnable() {
+    this.app.workspace.onLayoutReady(() => this.activate(false));
   }
 
   /** Pin a file as a shortcut, or unpin it, and redraw the shortcuts. Returns whether it's now pinned. */
@@ -3040,6 +3117,24 @@ module.exports = class LynxPlugin extends Plugin {
     const view = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0]?.view;
     if (view instanceof LynxView) return view.openFile(file, newLeaf);
     return this.app.workspace.getLeaf(newLeaf || false).openFile(file);
+  }
+
+  /** Apply the Interface settings now, in windows opened later, and undo them on unload. */
+  attachInterface() {
+    const { workspace } = this.app;
+    this.syncInterface();
+    this.registerEvent(workspace.on('window-open', (win) => this.syncInterface(true, win.doc.body)));
+    workspace.onLayoutReady(() => this.syncInterface()); // pop-outs restored at launch
+    this.register(() => this.syncInterface(false));
+  }
+
+  /** Set the Interface classes on one body, or on every window's. */
+  syncInterface(on = true, body) {
+    const bodies = new Set(body ? [body] : [this.app.workspace.containerEl.doc.body]);
+    if (!body) this.app.workspace.iterateAllLeaves((l) => bodies.add(l.view.containerEl.doc.body));
+    for (const b of bodies) {
+      for (const [key, cls] of Object.entries(INTERFACE_CLASSES)) b.toggleClass(cls, on && !this.settings[key]);
+    }
   }
 
   async loadSettings() {
@@ -3075,6 +3170,7 @@ module.exports = class LynxPlugin extends Plugin {
       leaf.view.refresh(true);
     }
     this.strips.refreshAll();
+    this.syncInterface();
     // Obsidian re-reads a settings tab's values only on update(), so refresh it when
     // something other than its own field changed them. Not while typing in it.
     if (refreshTab) this.settingTab.update();
