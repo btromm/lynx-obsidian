@@ -26,6 +26,7 @@ Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 
 - Give any tag or folder its own icon.
 - Rename or delete a tag across every note that uses it.
 - Create a new note directly in a folder or with a tag.
+- Create a new folder from a folder's context menu (or the vault's, for a top-level one).
 
 ### Notes list
 
