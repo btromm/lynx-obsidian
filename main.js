@@ -72,8 +72,6 @@ const DEFAULT_SETTINGS = {
   tabBarVisible: true,
   // State
   navWidth: 180,
-  shortcuts: [],         // file paths pinned at the top of the left pane, in order
-  shortcutsCollapsed: false,
   tagIcons: {},          // lowercased tag path (no '#') -> icon id
   folderIcons: {},       // folder path -> icon id
   expandedFolders: [],
@@ -1648,15 +1646,11 @@ class LynxView extends ItemView {
     this.registerEvent(workspace.on('file-open', (f) => this.setActive(f ? f.path : null, true)));
   }
 
-  /** Keep the selection, expanded folders, shortcuts and folder icons pointing at renamed files and folders. */
+  /** Keep the selection, expanded folders, pins and folder icons pointing at renamed files and folders. */
   onRename(file, oldPath) {
     const moved = (p) => (p === oldPath || p.startsWith(`${oldPath}/`) ? file.path + p.slice(oldPath.length) : p);
     const sel = this.s.selection;
     if (sel?.type === 'folder') sel.path = moved(sel.path);
-    if (this.s.shortcuts.some((p) => moved(p) !== p)) {
-      this.s.shortcuts = this.s.shortcuts.map(moved);
-      this.plugin.saveSoon();
-    }
     this.s.expandedFolders = this.s.expandedFolders.map(moved);
     this.s.hiddenFolders = this.s.hiddenFolders.map(moved);
     this.remapGroupByFor('folder:', moved);
@@ -1669,16 +1663,12 @@ class LynxView extends ItemView {
   }
 
   /**
-   * Drop shortcuts and pins of a deleted file, or of files in a deleted folder; forget icons of
+   * Drop pins of a deleted file, or of files in a deleted folder; forget icons of
    * deleted folders, so a new file or folder of the same name starts plain.
    */
   onDelete(file) {
     const gone = (p) => isHiddenPath([file.path], p); // the file, or anything under the folder
     let changed = false;
-    if (this.s.shortcuts.some(gone)) {
-      this.s.shortcuts = this.s.shortcuts.filter((p) => !gone(p));
-      changed = true;
-    }
     if (this.s.pinned.some(gone)) {
       this.s.pinned = this.s.pinned.filter((p) => !gone(p));
       changed = true;
@@ -1849,8 +1839,6 @@ class LynxView extends ItemView {
 
     // Sections, top to bottom, with a gap between each.
     const sections = [];
-    const shortcuts = this.filesAt(s.shortcuts);
-    if (shortcuts.length) sections.push(() => this.renderShortcuts(shortcuts));
     if (s.showSearch) {
       sections.push(() => this.navItem(el, {
         depth: 0, label: 'Search', icon: 'search', hasChildren: false,
@@ -1918,59 +1906,6 @@ class LynxView extends ItemView {
     if (o.hasChildren) item.addEventListener('dblclick', () => o.onToggle());
     if (o.onMenu) item.addEventListener('contextmenu', (e) => { e.preventDefault(); o.onMenu(e); });
     return item;
-  }
-
-  /** Pinned files under a "Shortcuts" parent: click to open, drag to reorder. */
-  renderShortcuts(files) {
-    const { s } = this;
-    const toggle = () => { s.shortcutsCollapsed = !s.shortcutsCollapsed; this.plugin.saveSoon(); this.renderNav(); };
-    this.navItem(this.navEl, {
-      depth: 0, label: 'Shortcuts', icon: 'star', hasChildren: true, expanded: !s.shortcutsCollapsed,
-      onToggle: toggle, onSelect: toggle,
-    });
-    if (s.shortcutsCollapsed) return;
-    for (const file of files) {
-      const item = this.navItem(this.navEl, {
-        depth: 1, label: file.basename, icon: KIND_ICONS[fileKind(file.extension)] ?? 'file', hasChildren: false,
-        onSelect: () => this.openFile(file),
-        onMenu: (e) => this.showFileMenu(e, file, (menu) => this.addShortcutItem(menu, file)),
-      });
-      item.addEventListener('auxclick', (e) => { if (e.button === 1) this.openFile(file, 'tab'); });
-      if (Platform.isPhone) continue;
-      // Drag onto another shortcut to take its place.
-      item.draggable = true;
-      item.addEventListener('dragstart', (e) => {
-        this.draggedShortcut = file.path;
-        e.dataTransfer.setData('text/plain', this.app.fileManager.generateMarkdownLink(file, ''));
-        e.dataTransfer.effectAllowed = 'move';
-      });
-      item.addEventListener('dragend', () => { this.draggedShortcut = null; });
-      item.addEventListener('dragover', (e) => {
-        if (!this.draggedShortcut || this.draggedShortcut === file.path) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        item.addClass('is-drop-target');
-      });
-      item.addEventListener('dragleave', () => item.removeClass('is-drop-target'));
-      item.addEventListener('drop', (e) => {
-        item.removeClass('is-drop-target');
-        const from = this.draggedShortcut;
-        if (!from || from === file.path) return;
-        e.preventDefault();
-        const to = s.shortcuts.indexOf(file.path);
-        const list = s.shortcuts.filter((p) => p !== from);
-        list.splice(to, 0, from);
-        s.shortcuts = list;
-        this.plugin.saveSoon();
-        this.renderNav();
-      });
-    }
-  }
-
-  addShortcutItem(menu, file) {
-    const pinned = this.s.shortcuts.includes(file.path);
-    addMenuItem(menu, pinned ? 'Remove from shortcuts' : 'Add to shortcuts', pinned ? 'star-off' : 'star',
-      () => this.plugin.toggleShortcut(file));
   }
 
   toggleExpanded(key, id) {
@@ -2536,8 +2471,8 @@ class LynxView extends ItemView {
       if (this.picked.size > 1 && this.picked.has(file.path)) this.filesMenu(e, this.pickedFiles());
       else {
         this.clearPicked();
-        const build = (menu) => { this.addShortcutItem(menu, file); this.addPinItem(menu, [file]); };
-        this.showFileMenu(e, file, build, (menu) => menu.addItem((i) => i.setTitle('Delete').setIcon('trash-2')
+        const pin = (menu) => this.addPinItem(menu, [file]);
+        this.showFileMenu(e, file, pin, (menu) => menu.addItem((i) => i.setTitle('Delete').setIcon('trash-2')
           .setWarning(true).onClick(() => this.confirmDelete([file]))));
       }
     });
@@ -3068,36 +3003,11 @@ module.exports = class LynxPlugin extends Plugin {
         return true;
       },
     });
-    this.addCommand({
-      id: 'toggle-shortcut',
-      name: 'Add or remove current file from shortcuts',
-      checkCallback: (checking) => {
-        const file = this.app.workspace.getActiveFile();
-        if (!file) return false;
-        if (!checking) {
-          const pinned = this.toggleShortcut(file);
-          new Notice(pinned ? `Added “${file.basename}” to shortcuts` : `Removed “${file.basename}” from shortcuts`);
-        }
-        return true;
-      },
-    });
   }
 
   /** Runs only when the user turns Lynx on, so a closed sidebar stays closed on later launches. */
   onUserEnable() {
     this.app.workspace.onLayoutReady(() => this.activate(false));
-  }
-
-  /** Pin a file as a shortcut, or unpin it, and redraw the shortcuts. Returns whether it's now pinned. */
-  toggleShortcut(file) {
-    const s = this.settings;
-    const pinned = s.shortcuts.includes(file.path);
-    s.shortcuts = pinned ? s.shortcuts.filter((p) => p !== file.path) : [...s.shortcuts, file.path];
-    this.saveSoon();
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
-      if (leaf.view instanceof LynxView && leaf.view.navEl) leaf.view.renderNav();
-    }
-    return !pinned;
   }
 
   async activate(reveal) {
